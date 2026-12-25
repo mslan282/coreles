@@ -32,7 +32,7 @@ warn() { printf '[!] %s\n' "$*" >&2; }
 die() { printf '[ОШИБКА] %s\n' "$*" >&2; exit 1; }
 
 case "$REPO" in
-  mslan282/coreles|""|OWNER/*)
+  __GITHUB_REPO__|""|OWNER/*)
     die "В этом install.sh не указан GitHub-репозиторий. Скачайте его из репозитория Coreles (raw.githubusercontent.com) или задайте CORELES_REPO=owner/repo." ;;
 esac
 
