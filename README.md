@@ -60,8 +60,8 @@ cd ..\panel; npm.cmd run build      # tsc --noEmit && vite build
 
 ### Установка одной командой с GitHub (curl | sudo bash)
 
-Если репозиторий опубликован на GitHub (см. «Публикация на GitHub и CI» ниже), установщик запускается прямо с сервера —
-без `scp` и распаковки:
+Репозиторий опубликован: **https://github.com/mslan282/coreles** (публичный, тег и релиз `v0.1.0` с архивами уже
+загружены). Установщик запускается прямо с сервера — без `scp` и распаковки:
 
 ```bash
 # доступ по IP (HTTP, порт 80):
@@ -182,10 +182,12 @@ GitHub Actions:
   панель и архивы amd64/arm64 и создаёт/обновляет GitHub Release с архивами и `SHA256SUMS.txt` (то же делает
   `publish_github.py`, поэтому релиз доступен сразу; workflow затем перезаливает активы с `--clobber`).
 
-Проверено локально: ShellCheck/`bash -n` корневого `install.sh`, mock-прогон bootstrap (заглушка `curl`: скачивание
-архива и `SHA256SUMS.txt`, проверка SHA-256, распаковка, запуск установщика), `--local-only` тест `publish_github.py`
-в копии репозитория. **Не проверено:** реальная публикация в GitHub и прогон workflow на GitHub Actions — в среде
-агента нет доступа к аккаунту GitHub (нужен вход владельца или токен).
+Проверено локально и в GitHub: ShellCheck/`bash -n` корневого `install.sh`, mock-прогон bootstrap (заглушка `curl`:
+скачивание архива и `SHA256SUMS.txt`, проверка SHA-256, распаковка, запуск установщика), `--local-only` тест
+`publish_github.py`; **реальная публикация выполнена** — создан публичный репозиторий `mslan282/coreles`, отправлены
+`main` и тег `v0.1.0`, создан Release с архивами `amd64`/`arm64` + `SHA256SUMS.txt`; workflow **`ci`** (push в `main`)
+— `success`, **`release`** (`workflow_dispatch` по `v0.1.0`) — `success`, все шаги включая пересборку и проверку активов
+релиза. Не проверено: прямой `curl ... | sudo bash` на чистом Ubuntu-сервере (см. «Что осталось»).
 
 Альтернатива без архива: скопировать репозиторий на сервер и запустить `sudo bash installer/install.sh` — установщик
 сам определяет архив/репозиторий, при отсутствии готового Linux-бинарника собирает ядро через Go (и панель через npm,
@@ -440,9 +442,9 @@ coreless/
 | Сборка серверных архивов `python installer\package_linux.py` | `release/coreles-0.1.0-linux-amd64.tar.gz` (2.99 МБ) и `...-arm64.tar.gz` (2.70 МБ), `release/SHA256SUMS.txt`; в архиве 20 записей (каталоги 0755): `install.sh`, `uninstall.sh`, `coreles-cli.sh.in` (0755), `README-Ubuntu.txt`, `bin/coreles-core` (0755), `web/` (index.html + JS + CSS), `protocols/*.yaml` (7 шт., 0644); остальные файлы 0644; CRLF в текстовых файлах нет |
 | Формат Linux-бинарников | оба — ELF 64-bit little-endian (`e_type=EXEC`), машины `0x3e` (x86-64) и `0xb7` (AArch64), без `PT_INTERP` (статическая сборка, `CGO_ENABLED=0`), `-trimpath`, `main.version=0.1.0` |
 | Линтеры скриптов | ShellCheck v0.12.0 `-x -s bash`: `installer/install.sh`, `uninstall.sh`, `coreles-cli.sh.in`, корневой GitHub-bootstrap `install.sh` — 0 замечаний; `bash -n` (Git Bash) для всех четырёх — exit 0; переводы строк LF |
-| `installer/publish_github.py` (подготовка публикации на GitHub) | `py_compile` — OK; `--help`, ошибки валидации (`--owner ../evil`, `--version abc`, нет владельца) — понятные сообщения; `--local-only` в копии репозитория: подстановка `testuser/coreles-test` вместо `mslan282/coreles` в `install.sh` и README (0 плейсхолдеров), git init/commit, аннотированный тег `v0.1.0`, режимы в git `100755` для `install.sh`, `installer/install.sh`, `uninstall.sh`, `installer/coreles-cli.sh.in`, повторный запуск идемпотентен. **Реальные вызовы GitHub API, push и загрузка релиза не выполнялись** (нет токена/аккаунта) |
-| Корневой bootstrap `install.sh` (установка `curl ... \| sudo bash`) | Mock-прогон (Git Bash + заглушки `curl`, `id`; **не настоящий GitHub**): **20 проверок, 0 ошибок** — определение последнего релиза и архитектуры, скачивание архива и `SHA256SUMS.txt`, проверка SHA-256, распаковка и запуск установщика с аргументами (`--yes --port 8080`, `--domain/--email`), удаление временного каталога; несовпадение SHA-256 → установка прервана; нет релиза → fallback на исходники (`codeload`, `installer/install.sh`); нет релиза и исходников → ошибка; placeholder без репозитория → подсказка. **Скачивание с настоящего GitHub не проверялось** |
-| Workflow GitHub Actions (`.github/workflows/*.yml`) | синтаксис YAML (PyYAML) — OK для `ci.yml` (push main/PR) и `release.yml` (тег `v*`/workflow_dispatch); все встроенные `run`-скрипты прошли `bash -n`. **На GitHub Actions не запускались** |
+| `installer/publish_github.py` (публикация на GitHub) | `py_compile` — OK; ошибки валидации (`--owner ../evil`, `--version abc`, нет владельца) — понятные сообщения; `--local-only` в копии: подстановка `testuser/coreles-test` в `install.sh` и README (0 плейсхолдеров), git init/commit, тег `v0.1.0`, режимы `100755` для `install.sh`, `installer/install.sh`, `uninstall.sh`, `installer/coreles-cli.sh.in`. **Реальная публикация выполнена** (`--browser-login`, вход `mslan282` через Git Credential Manager): создан публичный репозиторий `https://github.com/mslan282/coreles`, подставлен `mslan282/coreles`, push `main` + тега `v0.1.0`, создан Release `v0.1.0` с `coreles-0.1.0-linux-amd64.tar.gz` (3 134 817 Б), `...-arm64.tar.gz` (2 828 944 Б) и `SHA256SUMS.txt` (198 Б) — размеры совпали с локальными. Повторный запуск идемпотентен (сохранённый вход используется без браузера) |
+| Корневой bootstrap `install.sh` (установка `curl ... \| sudo bash`) | Mock-прогон (Git Bash + заглушки `curl`, `id`): **20 проверок, 0 ошибок** — определение последнего релиза и архитектуры, скачивание архива и `SHA256SUMS.txt`, проверка SHA-256, распаковка и запуск установщика с аргументами (`--yes --port 8080`, `--domain/--email`), удаление временного каталога; несовпадение SHA-256 → установка прервана; нет релиза → fallback на исходники (`codeload`, `installer/install.sh`); нет релиза и исходников → ошибка; placeholder без репозитория → подсказка. В опубликованном репозитории `install.sh` содержит `mslan282/coreles`. **Прямое скачивание `raw.githubusercontent.com`/release-ассетов из сети агента не прошло** (TLS handshake обрывается — вероятно, блокировка у провайдера), поэтому на реальном Ubuntu-сервере установку ещё нужно прогнать |
+| Workflow GitHub Actions (`.github/workflows/*.yml`) | YAML (PyYAML) — OK, все встроенные `run`-скрипты прошли `bash -n`. **На GitHub Actions выполнены**: `ci` (push `main`, run [51853037257](https://github.com/mslan282/coreles/actions/runs/51853037257)) — `success`; `release` (`workflow_dispatch`, вход `v0.1.0`, run [51853203592](https://github.com/mslan282/coreles/actions/runs/51853203592)) — `success`, все шаги: setup Go/Node/Python, сборка панели, core checks, ShellCheck, сборка архивов amd64/arm64, публикация и проверка активов Release |
 | Mock-прогон установщика (Git Bash + заглушки `docker`, `systemctl`, `id`, `useradd/userdel`, `chown`, `ufw`, `hostname`, `getent`, `ss`, `curl`; **не настоящий Linux/Docker**) | **213 проверок, 0 ошибок**: (A) Docker/IP+`--open-firewall` — файлы, `compose.yml`, `Caddyfile`, `Dockerfile`, CLI, `install.conf`, `ufw allow 18080/tcp`; (B) `coreles url/status/logs/restart/doctor/help`; (C) повторная установка без аргументов — conf не изменился, данные и порты 18080/18081 сохранены, старый стек остановлен; (D) домен → HTTPS (`email`, сайт Caddy, 80/443, `https://`-проверка), DNS-предупреждения (несовпадение/не резолвится), HTTPS-предупреждение без ложного «работает», смена домена на IP (`auto_https off`, 80) и `--port 18090`; (E) `--no-start`; (F) сбой `compose up` и занятые порты 18080/80, 13 негативных проверок валидации (домен, email, порты, `--prefix /`, `..`, вложенные пути, `--user`, `--host`) — ничего не установлено; (G) `--native`: unit (User/Group/ExecStart/ReadWritePaths/ProtectSystem/Restart/TimeoutStopSec), `useradd`, `daemon-reload/enable/restart`, health-check, `--host ""`, занятый порт, `--no-start`, сервер без systemd (ручной запуск, код 0); (H) `uninstall.sh` docker/native: обычное удаление сохраняет данные, `--purge --yes` удаляет данные (в native — и пользователя `coreles`), `--purge` без `--yes` в неинтерактивном режиме отклонён, защита путей (`PREFIX=/`, вложенность, `..`, имя сервиса); (I) установка/удаление из готового архива (источник «готовый архив») |
 | Реальный запуск на Ubuntu с Docker и systemd | **НЕ выполнялся**: в среде агента нет WSL-дистрибутива, Docker и прав администратора. Обязательно проверить на реальном сервере (см. ниже) |
 | Ручной визуальный прогон всех 7 разделов в браузере | **не автоматизирован** в среде агента (нет браузерного раннера); требуется открыть `http://localhost:8080/` после запуска и пройти разделы. Сборка TS, API и раздача статики проверены |
@@ -487,10 +489,13 @@ Stop-Process -Name coreles-core -Force
   mock-прогон на Git Bash с заглушками команд (`docker`, `systemctl`, `id`, `useradd`, `curl`, `ss`, `ufw`, …), формат
   и права архивов. Реальный `docker build`, выпуск сертификата Let's Encrypt и systemd-запуск нужно проверить на сервере
   (команды — в разделе «Проверка»).
-- Публикация на GitHub (`installer/publish_github.py`, корневой bootstrap `install.sh`, `.github/workflows/*`): код
-  подготовлен и проверен локально (`--local-only`, mock-bootstrap, PyYAML и `bash -n`), но **в GitHub проект ещё не
-  выложен** — нужен вход владельца (`--browser-login`) или токен `GITHUB_TOKEN`; реальные вызовы GitHub API, push и
-  workflow GitHub Actions не выполнялись.
+- Публикация на GitHub (`installer/publish_github.py`, корневой bootstrap `install.sh`, `.github/workflows/*`):
+  **проект опубликован** — https://github.com/mslan282/coreles (публичный), релиз `v0.1.0` с архивами и `SHA256SUMS.txt`,
+  workflow `ci` и `release` прошли успешно. Не проверено с этой машины: прямое скачивание `raw.githubusercontent.com` и
+  release-ассетов (в сети агента TLS-соединение обрывается — возможна блокировка провайдера), поэтому запуск
+  `curl -fsSL https://raw.githubusercontent.com/mslan282/coreles/main/install.sh | sudo bash` на чистом Ubuntu-сервере
+  ещё предстоит; если `raw.githubusercontent.com` недоступен и с сервера — скачать архив релиза или исходники через
+  зеркало/прокси и запустить `installer/install.sh`.
 - `configurator/` и клиентские приложения (Android/Desktop) не реализованы — только README-заготовка.
 - Язык EN переключает навигацию/заголовки/подсказки мастера настроек; тексты внутри страниц и данные — на русском.
 - Уведомления — только флаг в настройках (без всплывающих уведомлений/звука).
@@ -503,10 +508,9 @@ Stop-Process -Name coreles-core -Force
 
 ## 8. Что осталось / следующие шаги
 
-1. **Опубликовать на GitHub** (подготовлено, но не выполнено — нужен вход владельца):
-   `python installer\publish_github.py --owner ЛОГИН --repo coreles --browser-login` (или `GITHUB_TOKEN` с правом
-   `repo`/`public_repo`); затем убедиться, что `.github/workflows/ci.yml` и `release.yml` прошли, а на чистом
-   Ubuntu-сервере работает `curl -fsSL https://raw.githubusercontent.com/ЛОГИН/coreles/main/install.sh | sudo bash`.
+1. **Проверить установку одной командой на чистом Ubuntu-сервере**: репозиторий уже опубликован
+   (https://github.com/mslan282/coreles, релиз `v0.1.0`, CI/Release прошли). Осталось выполнить на сервере
+   `curl -fsSL https://raw.githubusercontent.com/mslan282/coreles/main/install.sh | sudo bash` (и с `--domain/--email`).
 2. **Проверка установщика на реальном сервере**: Ubuntu 22.04/24.04 (amd64 и arm64) — `sudo bash install.sh` в трёх
    вариантах (домен с Let's Encrypt, IP:80, `--port`), `coreles doctor/url/status/logs/restart`, `--open-firewall`,
    обновление поверх установленной версии, `install.sh --native` и обратно, `uninstall.sh` и `--purge`; проверить
@@ -559,10 +563,11 @@ Stop-Process -Name coreles-core -Force
   `go:embed` в `protocols/adapters.go` и `package_linux.py` (кладут в `protocols/` архива).
   Docker-образ для сервера генерируется установщиком (`/opt/coreles/Dockerfile`: `alpine:3.20`, UID 10001, без root);
   `compose.yml` и `Caddyfile` тоже генерируются — шаблоны в `install.sh`.
-- **GitHub-публикация:** корневой `install.sh` — bootstrap установки одной командой (в репозитории содержит
+- **GitHub-публикация:** репозиторий опубликован — https://github.com/mslan282/coreles (публичный), релиз `v0.1.0` с
+  архивами `amd64`/`arm64` + `SHA256SUMS.txt`. Корневой `install.sh` — bootstrap установки одной командой (содержит
   `mslan282/coreles`; `publish_github.py` заменяет его на `owner/repo` в `install.sh` и README и делает коммит).
-  `.github/workflows/ci.yml` — проверки на push в `main`/PR; `release.yml` — на тег `v*` пересобирает панель и архивы
-  и создаёт/обновляет GitHub Release. Публикация: `python installer\publish_github.py --owner ЛОГИН --repo coreles
+  `.github/workflows/ci.yml` — проверки на push в `main`/PR; `release.yml` — на тег `v*`/вручную пересобирает панель и
+  архивы и создаёт/обновляет GitHub Release. Оба workflow на GitHub прошли успешно (runs 51853037257, 51853203592). Публикация: `python installer\publish_github.py --owner ЛОГИН --repo coreles
   --browser-login` (или `GITHUB_TOKEN`); `--local-only` — без сети. Токен не хранится в `.git/config` (передаётся
   через окружение git `GIT_CONFIG_*`). После правок корневого `install.sh` — ShellCheck и mock-bootstrap (20 проверок,
   скрипт теста лежал в `%TEMP%\coreles-e2e\bootstrap_test.sh`, в репозиторий не входит).
