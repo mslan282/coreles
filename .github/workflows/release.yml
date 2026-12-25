@@ -1,0 +1,125 @@
+name: release
+
+# Сборка и публикация готовых Linux-архивов Coreles в GitHub Releases.
+# Запуск: push тега v* (например: git tag v0.1.0 && git push origin v0.1.0)
+# или вручную: Actions → release → Run workflow (указать тег).
+# После этого работает установка одной командой:
+#   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/install.sh | sudo bash
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза (например, v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$TAG" in v*) : ;; *) TAG="v$TAG" ;; esac
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Coreles release: tag=$TAG version=$VERSION"
+
+      - name: Panel build
+        working-directory: panel
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Core checks
+        working-directory: core
+        run: |
+          go vet ./...
+          go build ./...
+
+      - name: Lint Linux scripts
+        run: shellcheck -x -s bash installer/install.sh installer/uninstall.sh installer/coreles-cli.sh.in install.sh
+
+      - name: Package Linux bundles (amd64, arm64)
+        run: python3 installer/package_linux.py --version "${{ steps.ver.outputs.version }}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          ls -la release
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh"
+          {
+            echo "Coreles ${TAG} — Local Mode (демо, все данные DEMO)."
+            echo
+            echo "Установка на Ubuntu / Debian одной командой (Docker + Caddy: домен → HTTPS Let's Encrypt, без домена → доступ по IP):"
+            echo
+            echo "    curl -fsSL ${RAW} | sudo bash"
+            echo
+            echo "С доменом:"
+            echo
+            echo "    curl -fsSL ${RAW} | sudo bash -s -- --domain vpn.example.com --email admin@example.com"
+            echo
+            echo "Свой HTTP-порт (IP):"
+            echo
+            echo "    curl -fsSL ${RAW} | sudo bash -s -- --yes --port 8080"
+            echo
+            echo "Активы релиза:"
+            echo "- coreles-${VERSION}-linux-amd64.tar.gz"
+            echo "- coreles-${VERSION}-linux-arm64.tar.gz"
+            echo "- SHA256SUMS.txt"
+            echo
+            echo "Local Mode: реальных серверов, подключений и движков протоколов нет; заготовки протоколов — STUB;"
+            echo "аутентификации нет — не выставляйте панель в открытый интернет без firewall/VPN или reverse proxy с Basic Auth."
+          } > "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/coreles-*.tar.gz release/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" release/coreles-*.tar.gz release/SHA256SUMS.txt \
+              --title "Coreles $TAG" \
+              --notes-file "$NOTES"
+          fi
+
+      - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[].name]}'

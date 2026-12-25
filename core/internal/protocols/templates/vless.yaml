@@ -1,0 +1,19 @@
+# Coreles · ЗАГОТОВКА конфигурации VLESS (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Это шаблон для будущего реального адаптера, а не рабочая конфигурация:
+# замените <...> своими значениями и проверьте в реальном движке.
+proxies:
+  - name: "coreles-stub-vless"
+    type: vless
+    server: <SERVER_ADDRESS>
+    port: 443
+    uuid: <VLESS_UUID>
+    network: tcp
+    tls: true
+    udp: true
+    servername: <SERVER_NAME>
+    client-fingerprint: chrome
+    flow: xtls-rprx-vision
+    reality-opts:
+      public-key: <REALITY_PUBLIC_KEY>
+      short-id: <REALITY_SHORT_ID>

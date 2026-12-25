@@ -1,0 +1,14 @@
+# Coreles · ЗАГОТОВКА конфигурации WireGuard (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-wireguard"
+    type: wireguard
+    server: <SERVER_ADDRESS>
+    port: 51820
+    ip: 10.0.0.2
+    private-key: <WIREGUARD_PRIVATE_KEY>
+    public-key: <WIREGUARD_PUBLIC_KEY>
+    dns:
+      - 1.1.1.1
+    udp: true

@@ -1,0 +1,22 @@
+# Coreles Core + Panel — образ для docker-compose (заготовка, НЕ проверялась: Docker отсутствует).
+# Сборка панели (Vite) → сборка ядра (Go) → минимальный runtime-образ.
+FROM node:22-alpine AS panel
+WORKDIR /src/panel
+COPY panel/package*.json ./
+RUN npm install --no-fund --no-audit
+COPY panel/ ./
+RUN npm run build
+
+FROM golang:1.24-alpine AS core
+WORKDIR /src/core
+COPY core/go.mod core/go.sum ./
+RUN go mod download
+COPY core/ ./
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/coreles-core ./cmd/coreles-core
+
+FROM alpine:3.20
+WORKDIR /app
+COPY --from=core /out/coreles-core /app/coreles-core
+COPY --from=panel /src/panel/dist /app/web
+EXPOSE 8080
+ENTRYPOINT ["/app/coreles-core", "-addr", ":8080", "-data", "/data/coreles-data.json", "-web", "/app/web"]

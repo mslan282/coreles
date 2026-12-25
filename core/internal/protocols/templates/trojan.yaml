@@ -1,0 +1,12 @@
+# Coreles · ЗАГОТОВКА конфигурации Trojan (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-trojan"
+    type: trojan
+    server: <SERVER_ADDRESS>
+    port: 443
+    password: <TROJAN_PASSWORD>
+    sni: <SERVER_NAME>
+    udp: true
+    skip-cert-verify: false

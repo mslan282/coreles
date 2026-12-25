@@ -1,0 +1,11 @@
+# Coreles · ЗАГОТОВКА конфигурации Shadowsocks (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-shadowsocks"
+    type: ss
+    server: <SERVER_ADDRESS>
+    port: 8388
+    cipher: aes-256-gcm
+    password: <SHADOWSOCKS_PASSWORD>
+    udp: true

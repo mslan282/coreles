@@ -1,0 +1,37 @@
+# Coreles — заготовка контейнеризации.
+# ВНИМАНИЕ: файл НЕ проверялся (Docker в среде разработки отсутствует).
+# Текущий Local Mode работает БЕЗ Docker и PostgreSQL: installer\install.bat или core\coreles-core.exe.
+# Ядро пока использует JSON-хранилище; PostgreSQL поднят как задел на будущее (см. db/migrations/001_init.sql,
+# переменная CORELES_DB_DSN зарезервирована, но ещё не читается ядром).
+services:
+  core:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.core
+    ports:
+      - "8080:8080"
+    volumes:
+      - coreles-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CORELES_DB_DSN: postgres://coreles:coreles@postgres:5432/coreles?sslmode=disable
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: coreles
+      POSTGRES_PASSWORD: coreles
+      POSTGRES_DB: coreles
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coreles -d coreles"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  coreles-data:
+  pgdata:

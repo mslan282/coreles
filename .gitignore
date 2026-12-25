@@ -1,0 +1,8 @@
+panel/node_modules/
+panel/dist/
+core/coreles-core.exe
+core/coreles-core-linux-*
+core/coreles-data.json
+installer/coreles.conf
+release/
+*.log

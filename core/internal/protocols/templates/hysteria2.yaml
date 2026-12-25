@@ -1,0 +1,13 @@
+# Coreles · ЗАГОТОВКА конфигурации Hysteria2 (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-hysteria2"
+    type: hysteria2
+    server: <SERVER_ADDRESS>
+    port: 443
+    password: <HYSTERIA2_PASSWORD>
+    sni: <SERVER_NAME>
+    skip-cert-verify: false
+    up: "50 Mbps"
+    down: "200 Mbps"

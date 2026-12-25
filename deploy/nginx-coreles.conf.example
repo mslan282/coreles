@@ -1,0 +1,54 @@
+# Пример reverse proxy (nginx) для Coreles Panel на Ubuntu-сервере.
+#
+# ВАЖНО: в Coreles Local Mode НЕТ собственной аутентификации. Этот конфиг
+# закрывает панель Basic Auth; для интернета обязательно добавьте TLS
+# (например, certbot) — без TLS пароль Basic Auth передаётся открытым текстом.
+#
+# 1) Пакеты:
+#      sudo apt-get update && sudo apt-get install -y nginx apache2-utils certbot python3-certbot-nginx
+# 2) Пользователь Basic Auth:
+#      sudo htpasswd -c /etc/nginx/.htpasswd-coreles admin
+# 3) Coreles слушает только localhost:
+#      sudo bash install.sh --host 127.0.0.1 --port 8080
+# 4) Скопируйте конфиг и подставьте свой домен вместо coreles.example.com:
+#      sudo cp deploy/nginx-coreles.conf.example /etc/nginx/sites-available/coreles
+#      sudo ln -s /etc/nginx/sites-available/coreles /etc/nginx/sites-enabled/coreles
+#      sudo nginx -t && sudo systemctl reload nginx
+# 5) HTTPS-сертификат (после того как домен указывает на сервер):
+#      sudo certbot --nginx -d coreles.example.com
+#    certbot добавит listen 443 ssl и редирект с 80 на 443.
+# 6) Закройте прямой доступ к порту 8080 извне (UFW / security group):
+#      sudo ufw deny 8080/tcp   (если UFW включён)
+#
+# ПРИМЕЧАНИЕ: пример не проверялся в среде разработки (nginx отсутствует).
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name coreles.example.com;
+
+    auth_basic "Coreles";
+    auth_basic_user_file /etc/nginx/.htpasswd-coreles;
+
+    # WebSocket для живых обновлений (симулятор шлёт status каждые 2 секунды).
+    location /api/v1/ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+    }
+
+    # Панель и REST API /api/v1/*.
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

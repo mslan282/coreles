@@ -1,0 +1,12 @@
+.git
+.gitignore
+release
+panel/node_modules
+panel/dist
+core/coreles-core*
+core/coreles-data.json
+installer
+db
+configurator
+README.md
+docker-compose.yml

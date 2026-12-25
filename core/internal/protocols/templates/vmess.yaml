@@ -1,0 +1,18 @@
+# Coreles · ЗАГОТОВКА конфигурации VMess (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-vmess"
+    type: vmess
+    server: <SERVER_ADDRESS>
+    port: 443
+    uuid: <VMESS_UUID>
+    alterId: 0
+    cipher: auto
+    tls: true
+    udp: true
+    network: ws
+    ws-opts:
+      path: /ws
+      headers:
+        Host: <SERVER_NAME>

@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Coreles CLI (генерируется install.sh из installer/coreles-cli.sh.in).
+# Управление установкой Coreles в Docker-режиме: url | status | logs | restart | doctor
+set -uo pipefail
+
+PREFIX="@PREFIX@"
+CONF_FILE="@CONF_FILE@"
+
+CONF_MODE=""; CONF_DOMAIN=""; CONF_PUBLIC_PORT=""; CONF_LOCAL_PORT=""
+if [ -r "$CONF_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$CONF_FILE"
+fi
+
+say() { printf '%s\n' "$*"; }
+err() { printf 'Ошибка: %s\n' "$*" >&2; }
+usage() {
+  cat <<'EOF'
+Использование: coreles <команда>
+
+Команды (Docker-режим):
+  url       показать адрес панели (HTTPS по домену или HTTP по IP)
+  status    состояние контейнеров и проверка API
+  logs      журнал контейнеров в реальном времени (Ctrl+C — выход)
+  restart   перезапустить контейнеры Coreles
+  doctor    диагностика: Docker, контейнеры, API, DNS/HTTPS, firewall
+  help      эта справка
+EOF
+}
+
+compose() {
+  if docker compose version >/dev/null 2>&1; then
+    docker compose -f "$PREFIX/compose.yml" "$@"
+  elif command -v docker-compose >/dev/null 2>&1; then
+    docker-compose -f "$PREFIX/compose.yml" "$@"
+  else
+    err "Docker Compose не найден. Установите пакет docker-compose-plugin."
+    return 1
+  fi
+}
+
+http_get() {
+  if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 3 "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -qO- --timeout=3 "$1"
+  else return 127; fi
+}
+
+server_url() {
+  local hp=""
+  if [ -n "${CONF_DOMAIN:-}" ]; then
+    say "https://$CONF_DOMAIN/"
+    return 0
+  fi
+  [ "${CONF_PUBLIC_PORT:-80}" = "80" ] || hp=":${CONF_PUBLIC_PORT}"
+  local ip
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  [ -n "$ip" ] || ip="127.0.0.1"
+  say "http://$ip$hp/"
+}
+
+cmd_url() {
+  say "Панель: $(server_url)"
+  if [ -n "${CONF_LOCAL_PORT:-}" ]; then
+    say "Локально: http://127.0.0.1:$CONF_LOCAL_PORT/"
+  fi
+}
+
+cmd_status() {
+  if [ "${CONF_MODE:-}" = "native" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl status coreles --no-pager -l || true
+    else
+      say "Установка без Docker и без systemd. Запуск выполнялся вручную."
+    fi
+    return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    err "Docker не установлен."
+    return 1
+  fi
+  compose ps || return 1
+  if [ -n "${CONF_LOCAL_PORT:-}" ] \
+     && http_get "http://127.0.0.1:$CONF_LOCAL_PORT/api/v1/health" 2>/dev/null | grep -E '"status"' >/dev/null; then
+    say "API: отвечает (http://127.0.0.1:$CONF_LOCAL_PORT/api/v1/health)"
+  else
+    err "API не отвечает. Журнал: coreles logs"
+    return 1
+  fi
+}
+
+cmd_logs() {
+  [ "${CONF_MODE:-}" = "native" ] && { say "Используйте: sudo journalctl -u coreles -f"; return 0; }
+  compose logs -f --tail="${1:-100}"
+}
+
+cmd_restart() {
+  [ "${CONF_MODE:-}" = "native" ] && { exec systemctl restart coreles; }
+  compose up -d --remove-orphans
+}
+
+cmd_doctor() {
+  local fails=0
+  say "== Coreles doctor =="
+  say "Режим: ${CONF_MODE:-неизвестен} · каталог: $PREFIX"
+
+  if [ "${CONF_MODE:-}" = "native" ]; then
+    say "Тип установки: native (systemd). Проверьте: systemctl status coreles"
+    return 0
+  fi
+
+  if command -v docker >/dev/null 2>&1; then
+    say "[OK] Docker: $(docker --version 2>/dev/null)"
+  else
+    say "[FAIL] Docker не найден"; fails=$((fails + 1))
+  fi
+  if docker info >/dev/null 2>&1; then
+    say "[OK] Docker daemon отвечает"
+  else
+    say "[FAIL] Docker daemon не отвечает (systemctl status docker)"; fails=$((fails + 1))
+  fi
+  if [ -f "$PREFIX/compose.yml" ]; then
+    say "[OK] compose.yml найден"
+  else
+    say "[FAIL] Нет $PREFIX/compose.yml"; fails=$((fails + 1))
+  fi
+  if [ -f "$CONF_FILE" ]; then
+    say "[OK] install.conf найден"
+  else
+    say "[WARN] Нет $CONF_FILE"
+  fi
+
+  say "--- Контейнеры ---"
+  compose ps 2>&1 || true
+
+  say "--- API контейнера ---"
+  if [ -n "${CONF_LOCAL_PORT:-}" ] \
+     && http_get "http://127.0.0.1:$CONF_LOCAL_PORT/api/v1/health" 2>/dev/null | grep -E '"status"[[:space:]]*:[[:space:]]*"ok"' >/dev/null; then
+    say "[OK] http://127.0.0.1:$CONF_LOCAL_PORT/api/v1/health → ok"
+  else
+    say "[FAIL] API не отвечает на 127.0.0.1:$CONF_LOCAL_PORT"; fails=$((fails + 1))
+  fi
+
+  say "--- Публичный адрес ---"
+  if [ -n "${CONF_DOMAIN:-}" ]; then
+    say "Домен: $CONF_DOMAIN · HTTPS через Caddy (Let's Encrypt)"
+    local resolved=""
+    if command -v getent >/dev/null 2>&1; then
+      resolved="$(getent ahosts "$CONF_DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
+    fi
+    if [ -n "${resolved// /}" ]; then
+      say "  DNS A/AAAA: $resolved"
+    else
+      say "  [FAIL] Домен не резолвится — проверьте A/AAAA-запись"; fails=$((fails + 1))
+    fi
+    if command -v curl >/dev/null 2>&1 \
+       && curl -fsS --max-time 6 --resolve "$CONF_DOMAIN:443:127.0.0.1" "https://$CONF_DOMAIN/api/v1/health" 2>/dev/null | grep -E '"status"' >/dev/null; then
+      say "  [OK] HTTPS-прокси Caddy отвечает"
+    else
+      say "  [WARN] HTTPS изнутри не отвечает: сертификат ещё выпускается, закрыты 80/443 или DNS не на сервер."
+      say "         Журнал Caddy: coreles logs  (или cd $PREFIX && docker compose logs caddy)"
+    fi
+  else
+    say "Доступ по IP: $(server_url) (HTTP, порт ${CONF_PUBLIC_PORT:-80})"
+    if [ -n "${CONF_PUBLIC_PORT:-}" ] && http_get "http://127.0.0.1:$CONF_PUBLIC_PORT/api/v1/health" 2>/dev/null | grep -E '"status"' >/dev/null; then
+      say "[OK] Caddy проксирует панель на порту $CONF_PUBLIC_PORT"
+    else
+      say "[WARN] Caddy не отвечает на 127.0.0.1:${CONF_PUBLIC_PORT:-80}"
+    fi
+  fi
+
+  say "--- Firewall ---"
+  if command -v ufw >/dev/null 2>&1; then
+    if LC_ALL=C ufw status 2>/dev/null | grep -E '^Status: active' >/dev/null; then
+      say "UFW активен:"
+      LC_ALL=C ufw status 2>/dev/null | sed -n '1,12p'
+    else
+      say "UFW установлен, но не активен."
+    fi
+  else
+    say "UFW не установлен (учитывайте firewall хостера / security group)."
+  fi
+
+  if [ "$fails" -eq 0 ]; then
+    say "== Итог: критичных проблем не найдено =="
+  else
+    say "== Итог: проблем: $fails (см. [FAIL] выше) =="
+    return 1
+  fi
+}
+
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift || true
+case "$cmd" in
+  url)     cmd_url ;;
+  status)  cmd_status ;;
+  logs)    cmd_logs "$@" ;;
+  restart) cmd_restart ;;
+  doctor)  cmd_doctor ;;
+  help|-h|--help) usage ;;
+  *) err "неизвестная команда: $cmd"; usage; exit 2 ;;
+esac

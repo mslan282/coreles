@@ -1,0 +1,15 @@
+# Coreles · ЗАГОТОВКА конфигурации TUIC v5 (движок Mihomo / Clash Meta)
+# СТАТУС: STUB / DEMO — НЕ ПРИМЕНЕНА. Адаптер движка не подключён (Apply → ошибка).
+# Шаблон для будущего реального адаптера; замените <...> и проверьте в движке.
+proxies:
+  - name: "coreles-stub-tuic"
+    type: tuic
+    server: <SERVER_ADDRESS>
+    port: 443
+    uuid: <TUIC_UUID>
+    password: <TUIC_PASSWORD>
+    sni: <SERVER_NAME>
+    alpn:
+      - h3
+    congestion-controller: bbr
+    udp-relay-mode: native
