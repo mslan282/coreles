@@ -175,11 +175,14 @@ esac
 
 OS_NAME="неизвестно"; OS_ID=""; ID_LIKE=""
 if [ -r /etc/os-release ]; then
-  # shellcheck source=/dev/null
-  . /etc/os-release
-  OS_NAME="${PRETTY_NAME:-${NAME:-неизвестно}}"
-  OS_ID="${ID:-}"
-  ID_LIKE="${ID_LIKE:-}"
+  # Читаем в подоболочке: /etc/os-release задаёт свои VERSION/NAME/ID и не должен
+  # затирать VERSION Coreles (иначе тег образа превращается в "24.04.4 LTS (Noble Numbat)").
+  os_release_fields() {
+    # shellcheck source=/dev/null
+    ( set +u; . /etc/os-release >/dev/null 2>&1; printf '%s\n%s\n%s\n' "${PRETTY_NAME:-${NAME:-неизвестно}}" "${ID:-}" "${ID_LIKE:-}" )
+  }
+  { IFS= read -r OS_NAME || true; IFS= read -r OS_ID || true; IFS= read -r ID_LIKE || true; } < <(os_release_fields)
+  [ -n "$OS_NAME" ] || OS_NAME="неизвестно"
 fi
 case " ${OS_ID} ${ID_LIKE} " in
   *" ubuntu "*|*" debian "*) : ;;
